@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="UTF-8">
+<title>RN Energy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  margin:0;
+  font-family:system-ui;
+  background:#0a0a0a;
+  color:#fff;
+}
+h1{
+  text-align:center;
+  padding:14px;
+  background:#111;
+}
+.container{padding:14px;}
+.card{
+  background:#1a1a1a;
+  border-radius:18px;
+  padding:18px;
+  margin-bottom:18px;
+  box-shadow:0 10px 30px rgba(0,0,0,.8);
+}
+.row{display:flex;justify-content:space-between;align-items:center;}
+
+/* SWITCH */
+.switch{
+  padding:14px 34px;
+  border-radius:40px;
+  border:none;
+  font-size:18px;
+  font-weight:bold;
+  background:#ff3b3b;
+  color:#fff;
+}
+.switch.on{
+  background:#00ff66;
+  color:#000;
+  box-shadow:0 0 20px rgba(0,255,102,.8);
+}
+
+/* DISPLAY */
+.display{text-align:center;}
+.value{font-size:42px;font-weight:800;}
+.volt{color:#00ff66;}
+.amp{color:#00eaff;}
+
+/* STATUS */
+.status{text-align:center;font-weight:700;}
+.warn{color:#ffaa00;}
+.dry{color:#ff3b3b;}
+.full{color:#00ff66;}
+
+/* RESTART */
+.restart{
+  background:#ff0000;
+  color:#fff;
+  padding:12px 28px;
+  border:none;
+  border-radius:30px;
+  font-size:16px;
+  font-weight:bold;
+}
+
+/* TANKS */
+.tanks{
+  display:flex;
+  justify-content:space-around;
+  align-items:center;
+  position:relative;
+}
+.tank{
+  width:110px;
+  height:180px;
+  border:4px solid #777;
+  border-radius:16px;
+  background:#333;
+  overflow:hidden;
+  position:relative;
+}
+.water{
+  position:absolute;
+  bottom:0;
+  width:100%;
+  background:#00ff66;
+  transition:.7s;
+}
+
+/* % TEXT – ALWAYS READABLE */
+.percent{
+  position:absolute;
+  top:50%;
+  width:100%;
+  text-align:center;
+  font-weight:800;
+  font-size:18px;
+  color:#ffffff;
+  text-shadow:0 0 6px #000;
+  pointer-events:none;
+}
+
+.label{
+  text-align:center;
+  color:#aaa;
+  margin-top:6px;
+}
+
+/* PIPE */
+.pipe{
+  position:absolute;
+  left:140px;
+  right:140px;
+  height:8px;
+  background:#444;
+  border-radius:10px;
+}
+.flow{
+  height:100%;
+  width:30%;
+  background:#00ff66;
+  animation:flow 1s linear infinite;
+  display:none;
+}
+@keyframes flow{
+  from{margin-left:-30%;}
+  to{margin-left:100%;}
+}
+</style>
+</head>
+
+<body>
+
+<h1>ആർഎൻ എനർജി</h1>
+
+<div class="container">
+
+<!-- MODE -->
+<div class="card">
+  <div class="row"><b>മോഡ്</b><b id="modeTxt">AUTO</b></div><br>
+  <button class="switch on" onclick="toggleMode()">MODE</button>
+</div>
+
+<!-- VOLT / AMP -->
+<div class="card display">
+  <div class="value volt"><span id="volt">230</span> V</div>
+  <div class="value amp"><span id="amp">0.0</span> A</div>
+</div>
+
+<!-- STATUS -->
+<div class="card">
+  <div class="status" id="statusTxt">NORMAL</div>
+  <div class="status warn" id="timerTxt"></div><br>
+  <button class="restart" onclick="manualRestart()">RESTART</button>
+</div>
+
+<!-- TANKS -->
+<div class="card tanks">
+
+  <!-- LEFT : UPPER TANK -->
+  <div>
+    <div class="tank">
+      <div class="water" id="tank"></div>
+      <div class="percent" id="tankPct">70%</div>
+    </div>
+    <div class="label">മുകളിലെ ടാങ്ക്</div>
+  </div>
+
+  <!-- PIPE -->
+  <div class="pipe"><div class="flow" id="flow"></div></div>
+
+  <!-- RIGHT : LOWER TANK -->
+  <div>
+    <div class="tank">
+      <div class="water" id="bore"></div>
+      <div class="percent" id="borePct">45%</div>
+    </div>
+    <div class="label">താഴത്തെ ടാങ്ക്</div>
+  </div>
+
+</div>
+
+<!-- MOTOR -->
+<div class="card">
+  <div class="row"><b>മോട്ടോർ</b><b id="motorState">OFF</b></div><br>
+  <button class="switch" id="motorBtn" onclick="toggleMotor()">OFF</button>
+</div>
+
+</div>
+
+<script>
+/* CONFIG */
+const AUTO_RESTART_DELAY = 10;
+const DRY_RUN_CLEAR_LEVEL = 20;
+
+let motor=false, mode="AUTO";
+let boreLevel=45, tankLevel=70;
+let dryRun=false, restartTimer=null, countdown=0;
+
+/* MOTOR CONTROL */
+function setMotor(state){
+  motor=state;
+  motorBtn.classList.toggle("on",motor);
+  motorBtn.textContent=motor?"ON":"OFF";
+  motorState.textContent=motor?"ON":"OFF";
+  flow.style.display=motor?"block":"none";
+  amp.textContent=motor?amp.textContent:"0.0";
+}
+
+function toggleMotor(){
+  if(mode==="AUTO" && dryRun) return;
+  setMotor(!motor);
+}
+
+/* MODE */
+function toggleMode(){
+  mode = mode==="AUTO" ? "MANUAL" : "AUTO";
+  modeTxt.textContent = mode;
+  statusTxt.textContent = mode==="MANUAL" ? "MANUAL MODE" : "AUTO MODE";
+}
+
+/* MANUAL RESTART */
+function manualRestart(){
+  if(mode==="AUTO" && dryRun && boreLevel < DRY_RUN_CLEAR_LEVEL) return;
+  dryRun=false;
+  timerTxt.textContent="";
+  statusTxt.textContent="NORMAL";
+}
+
+/* WATER COLOUR ONLY (NO % COLOUR CHANGE) */
+function waterColor(level, waterEl){
+  if(level<=20){
+    waterEl.style.background="red";
+  }else if(level<=60){
+    waterEl.style.background="yellow";
+  }else{
+    waterEl.style.background="#00ff66";
+  }
+}
+
+/* AUTO RESTART */
+function startAutoRestart(){
+  if(restartTimer) return;
+  countdown=AUTO_RESTART_DELAY;
+  timerTxt.textContent="AUTO RESTART IN "+countdown+"s";
+  restartTimer=setInterval(()=>{
+    countdown--;
+    timerTxt.textContent="AUTO RESTART IN "+countdown+"s";
+    if(countdown<=0){
+      clearInterval(restartTimer);
+      restartTimer=null;
+      timerTxt.textContent="";
+      if(!dryRun) setMotor(true);
+    }
+  },1000);
+}
+
+/* MAIN LOOP */
+function update(){
+  let v=200+Math.random()*40;
+  let a=motor?(5+Math.random()*3):0;
+  volt.textContent=v.toFixed(0);
+  amp.textContent=a.toFixed(1);
+
+  /* AUTO MODE LOGIC */
+  if(mode==="AUTO"){
+
+    if(tankLevel>=100){
+      statusTxt.textContent="TANK FULL";
+      statusTxt.className="status full";
+      setMotor(false);
+    }
+
+    if(boreLevel<=5){
+      dryRun=true;
+      statusTxt.textContent="DRY RUN – WAITING FOR WATER";
+      statusTxt.className="status dry";
+      setMotor(false);
+      restartTimer && clearInterval(restartTimer);
+      restartTimer=null;
+    }
+
+    if(dryRun && boreLevel>=DRY_RUN_CLEAR_LEVEL){
+      dryRun=false;
+      statusTxt.textContent="WATER AVAILABLE";
+      startAutoRestart();
+    }
+
+    if(!dryRun && (v<200 || v>260 || a>9)){
+      statusTxt.textContent="ELECTRICAL FAULT";
+      statusTxt.className="status warn";
+      setMotor(false);
+      startAutoRestart();
+    }
+  }
+
+  if(mode==="MANUAL"){
+    statusTxt.textContent="MANUAL MODE";
+  }
+
+  if(motor){
+    boreLevel=Math.max(0,boreLevel-2);
+    tankLevel=Math.min(100,tankLevel+2);
+  }
+
+  bore.style.height=boreLevel+"%";
+  tank.style.height=tankLevel+"%";
+  borePct.textContent=boreLevel+"%";
+  tankPct.textContent=tankLevel+"%";
+
+  waterColor(boreLevel,bore);
+  waterColor(tankLevel,tank);
+}
+
+setInterval(update,2000);
+</script>
+
+</body>
+                                  </html>
